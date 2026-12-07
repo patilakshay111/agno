@@ -1,6 +1,7 @@
 """Unit tests for TodoistTools class."""
 
 import json
+from datetime import date, datetime
 from unittest.mock import Mock, patch
 
 import pytest
@@ -230,7 +231,7 @@ def test_get_projects_success(todoist_tools, mock_todoist_api):
     mock_project2 = Mock()
     mock_project2.__dict__ = {"id": "2", "name": "Project 2"}
 
-    mock_todoist_api.get_projects.return_value = [mock_project1, mock_project2]
+    mock_todoist_api.get_projects.return_value = [[mock_project1, mock_project2]]
 
     result = todoist_tools.get_projects()
     result_data = json.loads(result)
@@ -238,6 +239,71 @@ def test_get_projects_success(todoist_tools, mock_todoist_api):
     assert len(result_data) == 2
     assert result_data[0]["id"] == "1"
     assert result_data[1]["name"] == "Project 2"
+
+
+def _mock_task(task_id="123", content="Task"):
+    mock_task = Mock()
+    mock_task.id = task_id
+    mock_task.content = content
+    mock_task.description = "Description"
+    mock_task.project_id = "project_1"
+    mock_task.section_id = None
+    mock_task.parent_id = None
+    mock_task.order = 1
+    mock_task.priority = 1
+    mock_task.url = f"https://todoist.com/task/{task_id}"
+    mock_task.comment_count = 0
+    mock_task.creator_id = "user_1"
+    mock_task.created_at = "2024-01-01T10:00:00Z"
+    mock_task.labels = []
+    mock_task.due = None
+    return mock_task
+
+
+def test_get_projects_flattens_all_pages(todoist_tools, mock_todoist_api):
+    """v3+ get_projects yields one list per page; every page must be kept."""
+    mock_project1 = Mock()
+    mock_project1.__dict__ = {"id": "1", "name": "Project 1"}
+    mock_project2 = Mock()
+    mock_project2.__dict__ = {"id": "2", "name": "Project 2"}
+
+    mock_todoist_api.get_projects.return_value = [[mock_project1], [mock_project2]]
+
+    result_data = json.loads(todoist_tools.get_projects())
+
+    assert [project["id"] for project in result_data] == ["1", "2"]
+
+
+def test_get_active_tasks_collects_all_pages(todoist_tools, mock_todoist_api):
+    """v3+ get_tasks yields one list per page; dropping later pages loses tasks."""
+    mock_todoist_api.get_tasks.return_value = [[_mock_task("123", "Task 1")], [_mock_task("456", "Task 2")]]
+
+    result_data = json.loads(todoist_tools.get_active_tasks())
+
+    assert [task["id"] for task in result_data] == ["123", "456"]
+
+
+def test_update_task_reports_success_for_task_object(todoist_tools, mock_todoist_api):
+    """v3+ update_task returns the updated task; the toolkit must not report an error."""
+    mock_todoist_api.update_task.return_value = _mock_task("123", "Updated Task")
+
+    result_data = json.loads(todoist_tools.update_task("123", content="Updated Task"))
+
+    assert result_data == {"success": True}
+
+
+def test_update_task_converts_string_due_values(todoist_tools, mock_todoist_api):
+    """String due dates must reach the v3+ client as date/datetime objects."""
+    mock_todoist_api.update_task.return_value = _mock_task()
+
+    todoist_tools.update_task("123", due_date="2026-12-24")
+    mock_todoist_api.update_task.assert_called_once_with(task_id="123", due_date=date(2026, 12, 24))
+
+    mock_todoist_api.update_task.reset_mock()
+    todoist_tools.update_task("123", due_datetime="2026-12-24T15:00:00Z")
+    _, kwargs = mock_todoist_api.update_task.call_args
+    assert kwargs["due_datetime"] == datetime(2026, 12, 24, 15, 0, tzinfo=kwargs["due_datetime"].tzinfo)
+    assert kwargs["due_datetime"].utcoffset() is not None
 
 
 @pytest.mark.skip(reason="Needs TODOIST_API_TOKEN to run")

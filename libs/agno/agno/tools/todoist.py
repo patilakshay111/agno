@@ -1,4 +1,5 @@
 import json
+from datetime import date, datetime
 from os import getenv
 from typing import Any, Dict, List, Optional
 
@@ -112,6 +113,22 @@ class TodoistTools(Toolkit):
             logger.exception("Failed to get task")
             return json.dumps({"error": str(e)})
 
+    def _coerce_due_date(self, value: Any) -> Any:
+        """Accept the documented string form or a date for the v3+ client, which needs a date object."""
+        if value is None or (isinstance(value, date) and not isinstance(value, datetime)):
+            return value
+        if isinstance(value, datetime):
+            return value.date()
+        return date.fromisoformat(value)
+
+    def _coerce_due_datetime(self, value: Any) -> Any:
+        """Accept the documented string form or a datetime for the v3+ client, which needs a datetime object."""
+        if value is None or isinstance(value, datetime):
+            return value
+        if isinstance(value, date):
+            return datetime(value.year, value.month, value.day)
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
     def update_task(
         self,
         task_id: str,
@@ -159,9 +176,9 @@ class TodoistTools(Toolkit):
             if due_string is not None:
                 updates["due_string"] = due_string
             if due_date is not None:
-                updates["due_date"] = due_date
+                updates["due_date"] = self._coerce_due_date(due_date)
             if due_datetime is not None:
-                updates["due_datetime"] = due_datetime
+                updates["due_datetime"] = self._coerce_due_datetime(due_datetime)
             if due_lang is not None:
                 updates["due_lang"] = due_lang
             if assignee_id is not None:
@@ -169,8 +186,12 @@ class TodoistTools(Toolkit):
             if section_id is not None:
                 updates["section_id"] = section_id
 
-            success = self.api.update_task(task_id=task_id, **updates)
-            return json.dumps({"success": success})
+            updated = self.api.update_task(task_id=task_id, **updates)
+            if isinstance(updated, bool):
+                return json.dumps({"success": updated})
+            # The v3+ client returns the updated task instead of a boolean;
+            # a clean return already means the update landed.
+            return json.dumps({"success": True})
         except Exception as e:
             error_msg = str(e)
             log_error(f"Failed to update task: {error_msg}")
@@ -197,12 +218,11 @@ class TodoistTools(Toolkit):
     def get_active_tasks(self) -> str:
         """Get all active (not completed) tasks."""
         try:
-            tasks_response = self.api.get_tasks()
-            tasks = list(tasks_response)[0]
             tasks_list = []
-            for task in tasks:
-                task_dict = self._task_to_dict(task)
-                tasks_list.append(task_dict)
+            for page in self.api.get_tasks():
+                for task in page:
+                    task_dict = self._task_to_dict(task)
+                    tasks_list.append(task_dict)
             return json.dumps(tasks_list, default=str)
         except Exception as e:
             logger.exception("Failed to get active tasks")
@@ -211,8 +231,8 @@ class TodoistTools(Toolkit):
     def get_projects(self) -> str:
         """Get all projects."""
         try:
-            projects = self.api.get_projects()
-            return json.dumps([project.__dict__ for project in projects])
+            projects = [project for page in self.api.get_projects() for project in page]
+            return json.dumps([project.__dict__ for project in projects], default=str)
         except Exception as e:
             logger.exception("Failed to get projects")
             return json.dumps({"error": str(e)})
