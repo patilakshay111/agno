@@ -290,7 +290,6 @@ class AwsBedrock(Model):
             for tool_def in tools:
                 func_def = tool_def.get("function", {})
                 properties = {}
-                required = []
 
                 for param_name, param_info in func_def.get("parameters", {}).get("properties", {}).items():
                     properties[param_name] = param_info.copy()
@@ -298,10 +297,10 @@ class AwsBedrock(Model):
                     if "description" not in properties[param_name]:
                         properties[param_name]["description"] = ""
 
-                    if "null" not in (
-                        param_info.get("type") if isinstance(param_info.get("type"), list) else [param_info.get("type")]
-                    ):
-                        required.append(param_name)
+                # Honor the schema's own required list. A parameter with a default
+                # value is optional there; marking it required makes valid calls fail
+                # Bedrock's schema validation.
+                required = [name for name in func_def.get("parameters", {}).get("required", []) if name in properties]
 
                 parsed_tools.append(
                     {

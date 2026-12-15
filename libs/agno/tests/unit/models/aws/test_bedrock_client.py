@@ -351,3 +351,46 @@ class TestProvidedAsyncClientOtherPaths:
 
         assert tokens == 42
         assert provided.count_tokens_calls == 1
+
+
+def _tool_schema(name, properties, required=None):
+    parameters = {"type": "object", "properties": properties}
+    if required is not None:
+        parameters["required"] = required
+    return {"type": "function", "function": {"name": name, "description": "", "parameters": parameters}}
+
+
+class TestBedrockToolSchemaRequiredList:
+    """Regression tests for issue #12422: the Converse tool schema must honor the
+    function's own required list instead of marking every non-nullable parameter required."""
+
+    def _required_for(self, tool):
+        model = AwsBedrock(id="anthropic.claude-3-haiku-20240307-v1:0")
+        (formatted,) = model._format_tools_for_request([tool])
+        return formatted["toolSpec"]["inputSchema"]["json"]["required"]
+
+    def test_a_parameter_with_a_default_stays_optional(self):
+        tool = _tool_schema(
+            "get_top_stories",
+            {"num_stories": {"type": "integer", "description": "Number of stories."}},
+            required=[],
+        )
+
+        assert self._required_for(tool) == []
+
+    def test_a_parameter_without_a_default_stays_required(self):
+        tool = _tool_schema(
+            "search",
+            {
+                "query": {"type": "string", "description": "Search query."},
+                "limit": {"type": "integer", "description": "Max results."},
+            },
+            required=["query"],
+        )
+
+        assert self._required_for(tool) == ["query"]
+
+    def test_a_schema_without_a_required_list_marks_nothing_required(self):
+        tool = _tool_schema("ping", {"value": {"type": "string", "description": "Value."}})
+
+        assert self._required_for(tool) == []
