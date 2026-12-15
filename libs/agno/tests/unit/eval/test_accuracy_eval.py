@@ -272,3 +272,45 @@ def test_rerun_stores_a_row_and_a_file_per_run(tmp_path):
     assert {run.run_id for run in db.get_eval_runs()} == {first.run_id, second.run_id}
     assert (tmp_path / f"{first.run_id}.json").exists()
     assert (tmp_path / f"{second.run_id}.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        pytest.param("2+2?", "4", id="strings"),
+        pytest.param(lambda: "2+2?", "4", id="callable-input"),
+        pytest.param("2+2?", lambda: "4", id="callable-expected-output"),
+        pytest.param(lambda: "2+2?", lambda: "4", id="both-callable"),
+    ],
+)
+def test_callable_input_and_expected_output_are_stored_resolved(question, answer):
+    """Regression for #12411: a callable input or expected output must be resolved before
+    the run is logged, otherwise the JSON dump fails and the run is missing from history."""
+    db = SqliteDb(db_url="sqlite:///:memory:")
+    eval = AccuracyEval(input=question, expected_output=answer, db=db, telemetry=False, show_spinner=False)
+    _mock_evaluator(eval, score=10)
+
+    result = eval.run_with_output(output="4", print_results=False, print_summary=False)
+
+    assert result is not None
+    assert result.avg_score == 10
+    stored = db.get_eval_run(result.run_id)
+    assert stored is not None
+    assert stored.eval_input["input"] == "2+2?"
+    assert stored.eval_input["expected_output"] == "4"
+
+
+async def test_callable_input_and_expected_output_are_stored_resolved_async():
+    """Async twin via arun_with_output: same callable inputs, same stored resolution."""
+    db = SqliteDb(db_url="sqlite:///:memory:")
+    eval = AccuracyEval(input=lambda: "2+2?", expected_output=lambda: "4", db=db, telemetry=False, show_spinner=False)
+    _mock_evaluator(eval, score=10)
+
+    result = await eval.arun_with_output(output="4", print_results=False, print_summary=False)
+
+    assert result is not None
+    assert result.avg_score == 10
+    stored = db.get_eval_run(result.run_id)
+    assert stored is not None
+    assert stored.eval_input["input"] == "2+2?"
+    assert stored.eval_input["expected_output"] == "4"

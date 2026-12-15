@@ -476,8 +476,8 @@ Remember: You must only compare the agent_output to the expected_output. The exp
                 "additional_guidelines": self.additional_guidelines,
                 "additional_context": self.additional_context,
                 "num_iterations": self.num_iterations,
-                "expected_output": self.expected_output,
-                "input": self.input,
+                "expected_output": eval_expected_output,
+                "input": eval_input,
             }
 
             log_eval_run(
@@ -618,8 +618,8 @@ Remember: You must only compare the agent_output to the expected_output. The exp
                 "additional_guidelines": self.additional_guidelines,
                 "additional_context": self.additional_context,
                 "num_iterations": self.num_iterations,
-                "expected_output": self.expected_output,
-                "input": self.input,
+                "expected_output": eval_expected_output,
+                "input": eval_input,
             }
             await async_log_eval(
                 db=self.db,
@@ -735,8 +735,8 @@ Remember: You must only compare the agent_output to the expected_output. The exp
                     "additional_guidelines": self.additional_guidelines,
                     "additional_context": self.additional_context,
                     "num_iterations": self.num_iterations,
-                    "expected_output": self.expected_output,
-                    "input": self.input,
+                    "expected_output": eval_expected_output,
+                    "input": eval_input,
                 }
 
                 log_eval_run(
@@ -847,8 +847,8 @@ Remember: You must only compare the agent_output to the expected_output. The exp
                 "additional_guidelines": self.additional_guidelines,
                 "additional_context": self.additional_context,
                 "num_iterations": self.num_iterations,
-                "expected_output": self.expected_output,
-                "input": self.input,
+                "expected_output": eval_expected_output,
+                "input": eval_input,
             }
 
             await async_log_eval(
