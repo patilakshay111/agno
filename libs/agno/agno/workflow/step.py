@@ -1424,6 +1424,7 @@ class Step:
                                 run_id=executor_run_id,
                                 add_dependencies_to_context=add_dependencies_to_context,
                                 add_session_state_to_context=add_session_state_to_context,
+                                stream=False,
                                 **kwargs,
                             )
 
@@ -2159,6 +2160,7 @@ class Step:
                                 run_id=executor_run_id,
                                 add_dependencies_to_context=add_dependencies_to_context,
                                 add_session_state_to_context=add_session_state_to_context,
+                                stream=False,
                                 **kwargs,
                             )
 
