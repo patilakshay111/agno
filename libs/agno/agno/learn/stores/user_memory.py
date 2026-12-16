@@ -41,6 +41,7 @@ from agno.utils.log import (
     set_log_level_to_info,
 )
 from agno.utils.message import get_conversation_text
+from agno.utils.prompts import escape_xml_closing_tags
 
 if TYPE_CHECKING:
     from agno.metrics import RunMetrics
@@ -198,6 +199,8 @@ class UserMemoryStore(LearningStore):
             memories_text = data.get_memories_text()
         elif hasattr(data, "memories") and data.memories:
             memories_text = "\n".join(f"- {m.get('content', str(m))}" for m in data.memories)
+
+        memories_text = escape_xml_closing_tags(memories_text)
 
         if not memories_text:
             return empty_block if self._should_expose_tools else ""

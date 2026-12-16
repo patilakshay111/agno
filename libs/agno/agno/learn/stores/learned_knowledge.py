@@ -42,6 +42,7 @@ from agno.utils.log import (
     set_log_level_to_info,
 )
 from agno.utils.message import get_conversation_text
+from agno.utils.prompts import escape_xml_closing_tags
 
 if TYPE_CHECKING:
     from agno.metrics import RunMetrics
@@ -409,7 +410,7 @@ class LearnedKnowledgeStore(LearningStore):
         for i, learning in enumerate(learnings, 1):
             formatted = self._format_single_learning(learning=learning)
             if formatted:
-                parts.append(f"{i}. {formatted}")
+                parts.append(f"{i}. {escape_xml_closing_tags(formatted)}")
         return "\n".join(parts)
 
     def get_tools(

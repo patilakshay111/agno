@@ -1,9 +1,25 @@
 import json
-from typing import Type, Union
+import re
+from typing import Any, Type, Union
 
 from pydantic import BaseModel
 
 from agno.utils.log import log_warning
+
+_CLOSING_XML_TAG = re.compile(r"</(?=[A-Za-z])")
+
+
+def escape_xml_closing_tags(text: Any) -> Any:
+    """Neutralize closing XML tags in untrusted text placed inside prompt framing tags.
+
+    Replaces ``</`` with ``&lt;/`` only when a letter follows (a real closing
+    tag), so normal text and JSON stay untouched while recalled memories,
+    summaries, references and similar data can no longer break out of their
+    enclosing ``<tag>...</tag>`` framing. Non-string values pass through.
+    """
+    if not isinstance(text, str):
+        return text
+    return _CLOSING_XML_TAG.sub("&lt;/", text)
 
 
 def get_json_output_prompt(output_schema: Union[str, list, dict, BaseModel]) -> str:

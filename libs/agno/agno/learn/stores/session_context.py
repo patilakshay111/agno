@@ -42,6 +42,7 @@ from agno.utils.log import (
     set_log_level_to_info,
 )
 from agno.utils.message import get_conversation_text
+from agno.utils.prompts import escape_xml_closing_tags
 
 if TYPE_CHECKING:
     from agno.metrics import RunMetrics
@@ -210,6 +211,8 @@ class SessionContextStore(LearningStore):
 
         if not context_text:
             return ""
+
+        context_text = escape_xml_closing_tags(context_text)
 
         return dedent(f"""\
             <session_context>

@@ -46,6 +46,7 @@ from agno.utils.log import (
     set_log_level_to_info,
 )
 from agno.utils.message import get_conversation_text
+from agno.utils.prompts import escape_xml_closing_tags
 
 if TYPE_CHECKING:
     from agno.metrics import RunMetrics
@@ -214,7 +215,7 @@ class UserProfileStore(LearningStore):
             return empty_block if self._should_expose_tools else ""
 
         context = "<user_profile>\n"
-        context += "\n".join(profile_parts) + "\n"
+        context += escape_xml_closing_tags("\n".join(profile_parts)) + "\n"
 
         context += dedent("""
             <profile_application_guidelines>

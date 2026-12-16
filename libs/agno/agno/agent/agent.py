@@ -289,6 +289,10 @@ class Agent:
     timezone_identifier: Optional[str] = None
     # If True, resolve session_state, dependencies, and metadata in the user and system messages
     resolve_in_context: bool = True
+    # If True, also expand {var}/$var placeholders in the end-user message.
+    # Off by default: user input is untrusted, and expanding it would let any
+    # user read hidden session_state, dependencies, metadata or user_id values.
+    resolve_in_user_message: bool = False
 
     # --- Learning Machine ---
     # LearningMachine for unified learning capabilities
@@ -494,6 +498,7 @@ class Agent:
         datetime_format: Optional[str] = None,
         timezone_identifier: Optional[str] = None,
         resolve_in_context: bool = True,
+        resolve_in_user_message: bool = False,
         learning: Optional[Union[bool, LearningMachine]] = None,
         add_learnings_to_context: bool = True,
         additional_input: Optional[List[Union[str, Dict, BaseModel, Message]]] = None,
@@ -676,6 +681,7 @@ class Agent:
         self.datetime_format = datetime_format
         self.timezone_identifier = timezone_identifier
         self.resolve_in_context = resolve_in_context
+        self.resolve_in_user_message = resolve_in_user_message
         self.learning = learning
         self.add_learnings_to_context = add_learnings_to_context
         self.additional_input = additional_input

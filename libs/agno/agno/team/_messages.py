@@ -55,7 +55,7 @@ from agno.utils.message import (
     message_from_dict,
     render_instructions,
 )
-from agno.utils.prompts import get_json_output_prompt
+from agno.utils.prompts import escape_xml_closing_tags, get_json_output_prompt
 from agno.utils.team import (
     get_member_id,
 )
@@ -410,7 +410,7 @@ def _build_trailing_sections(
     if team.skills is not None:
         skills_snippet = team.skills.get_system_prompt_snippet()
         if skills_snippet:
-            content += f"\n{skills_snippet}\n"
+            content += f"\n{escape_xml_closing_tags(skills_snippet)}\n"
 
     if add_session_state_to_context and session_state is not None:
         content += _get_formatted_session_state_for_system_message(team, session_state)
@@ -574,6 +574,18 @@ def get_system_message(
     # 2.2 Team members + delegation instructions
     system_message_content += _build_team_context(team, run_context=run_context)
 
+    # Resolve placeholders in the developer-authored sections only. Everything
+    # appended below (learning data, knowledge, memories, summary, trailing
+    # sections incl. session state) is recalled or fetched data and must reach
+    # the model verbatim — the Agent builder resolves before appending its
+    # untrusted blocks for the same reason (issue #12445).
+    if team.resolve_in_context:
+        system_message_content = _format_message_with_state_variables(
+            team,
+            system_message_content,
+            run_context=run_context,
+        )
+
     # 2.3 Learning context: guidance + data, concatenated so the automatic door
     # renders exactly what the manual door's instructions() + build_context() would
     if team._learning is not None and team.add_learnings_to_context:
@@ -625,7 +637,7 @@ def get_system_message(
             system_message_content += "You have access to user info and preferences from previous interactions that you can use to personalize your response:\n\n"
             system_message_content += "<memories_from_previous_interactions>"
             for _memory in user_memories:  # type: ignore
-                system_message_content += f"\n- {_memory.memory}"
+                system_message_content += f"\n- {escape_xml_closing_tags(_memory.memory)}"
             system_message_content += "\n</memories_from_previous_interactions>\n\n"
             system_message_content += (
                 "Note: this information is from previous interactions and may be outdated. "
@@ -655,7 +667,7 @@ def get_system_message(
     if team.add_session_summary_to_context and session.summary is not None:
         system_message_content += "Here is a brief summary of your previous interactions:\n\n"
         system_message_content += "<summary_of_previous_interactions>\n"
-        system_message_content += session.summary.summary
+        system_message_content += escape_xml_closing_tags(session.summary.summary)
         system_message_content += "\n</summary_of_previous_interactions>\n\n"
         system_message_content += (
             "Note: this information is from previous interactions and may be outdated. "
@@ -676,14 +688,6 @@ def get_system_message(
         session_state=session_state,
         add_session_state_to_context=add_session_state_to_context,
     )
-
-    # Format the full system message with dependencies and session state variables
-    if team.resolve_in_context:
-        system_message_content = _format_message_with_state_variables(
-            team,
-            system_message_content,
-            run_context=run_context,
-        )
 
     return Message(role=team.system_message_role, content=system_message_content.strip())
 
@@ -825,6 +829,14 @@ async def aget_system_message(
     # 2.2 Team members + delegation instructions
     system_message_content += _build_team_context(team, run_context=run_context, async_mode=True)
 
+    # Resolve placeholders in the developer-authored sections only (see the sync twin).
+    if team.resolve_in_context:
+        system_message_content = _format_message_with_state_variables(
+            team,
+            system_message_content,
+            run_context=run_context,
+        )
+
     # 2.3 Learning context (see the sync twin)
     if team._learning is not None and team.add_learnings_to_context:
         from agno.agent._messages import _learning_message_text
@@ -881,7 +893,7 @@ async def aget_system_message(
             system_message_content += "You have access to user info and preferences from previous interactions that you can use to personalize your response:\n\n"
             system_message_content += "<memories_from_previous_interactions>"
             for _memory in user_memories:  # type: ignore
-                system_message_content += f"\n- {_memory.memory}"
+                system_message_content += f"\n- {escape_xml_closing_tags(_memory.memory)}"
             system_message_content += "\n</memories_from_previous_interactions>\n\n"
             system_message_content += (
                 "Note: this information is from previous interactions and may be outdated. "
@@ -911,7 +923,7 @@ async def aget_system_message(
     if team.add_session_summary_to_context and session.summary is not None:
         system_message_content += "Here is a brief summary of your previous interactions:\n\n"
         system_message_content += "<summary_of_previous_interactions>\n"
-        system_message_content += session.summary.summary
+        system_message_content += escape_xml_closing_tags(session.summary.summary)
         system_message_content += "\n</summary_of_previous_interactions>\n\n"
         system_message_content += (
             "Note: this information is from previous interactions and may be outdated. "
@@ -933,19 +945,12 @@ async def aget_system_message(
         add_session_state_to_context=add_session_state_to_context,
     )
 
-    # Format the full system message with dependencies and session state variables
-    if team.resolve_in_context:
-        system_message_content = _format_message_with_state_variables(
-            team,
-            system_message_content,
-            run_context=run_context,
-        )
-
     return Message(role=team.system_message_role, content=system_message_content.strip())
 
 
 def _get_formatted_session_state_for_system_message(team: "Team", session_state: Dict[str, Any]) -> str:
-    return f"\n<session_state>\n{session_state}\n</session_state>\n\n"
+    state = session_state if isinstance(session_state, str) else str(session_state)
+    return f"\n<session_state>\n{escape_xml_closing_tags(state)}\n</session_state>\n\n"
 
 
 def _is_roleful_message_list(input_message: Any) -> TypeGuard[List[Union[Message, Dict[str, Any]]]]:
@@ -1469,7 +1474,7 @@ def _get_user_message(
                 except Exception as e:
                     log_warning(f"Failed to get references: {str(e)}")
 
-            if team.resolve_in_context:
+            if team.resolve_in_context and team.resolve_in_user_message:
                 user_msg_content = _format_message_with_state_variables(
                     team,
                     user_msg_content,
@@ -1488,12 +1493,16 @@ def _get_user_message(
             ):
                 user_msg_content_str += "\n\nUse the following references from the knowledge base if it helps:\n"
                 user_msg_content_str += "<references>\n"
-                user_msg_content_str += _convert_documents_to_string(team, references.references) + "\n"
+                user_msg_content_str += (
+                    escape_xml_closing_tags(_convert_documents_to_string(team, references.references)) + "\n"
+                )
                 user_msg_content_str += "</references>"
             # 4.2 Add context to user message
             if add_dependencies_to_context and run_context.dependencies is not None:
                 user_msg_content_str += "\n\n<additional context>\n"
-                user_msg_content_str += _convert_dependencies_to_string(team, run_context.dependencies) + "\n"
+                user_msg_content_str += (
+                    escape_xml_closing_tags(_convert_dependencies_to_string(team, run_context.dependencies)) + "\n"
+                )
                 user_msg_content_str += "</additional context>"
 
             # Use the string version for the final content
@@ -1628,7 +1637,7 @@ async def _aget_user_message(
                 except Exception as e:
                     log_warning(f"Failed to get references: {str(e)}")
 
-            if team.resolve_in_context:
+            if team.resolve_in_context and team.resolve_in_user_message:
                 user_msg_content = _format_message_with_state_variables(
                     team,
                     user_msg_content,
@@ -1647,12 +1656,16 @@ async def _aget_user_message(
             ):
                 user_msg_content_str += "\n\nUse the following references from the knowledge base if it helps:\n"
                 user_msg_content_str += "<references>\n"
-                user_msg_content_str += _convert_documents_to_string(team, references.references) + "\n"
+                user_msg_content_str += (
+                    escape_xml_closing_tags(_convert_documents_to_string(team, references.references)) + "\n"
+                )
                 user_msg_content_str += "</references>"
             # 4.2 Add context to user message
             if add_dependencies_to_context and run_context.dependencies is not None:
                 user_msg_content_str += "\n\n<additional context>\n"
-                user_msg_content_str += _convert_dependencies_to_string(team, run_context.dependencies) + "\n"
+                user_msg_content_str += (
+                    escape_xml_closing_tags(_convert_dependencies_to_string(team, run_context.dependencies)) + "\n"
+                )
                 user_msg_content_str += "</additional context>"
 
             # Use the string version for the final content

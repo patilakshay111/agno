@@ -11,7 +11,7 @@ from agno.run import RunContext
 from agno.session.agent import AgentSession
 from agno.session.team import TeamSession
 from agno.team.team import Team
-from agno.utils.prompts import get_json_output_prompt
+from agno.utils.prompts import escape_xml_closing_tags, get_json_output_prompt
 
 
 class Priority(IntEnum):
@@ -103,3 +103,31 @@ async def test_team_json_mode_system_message_describes_enums():
         assert defs["Priority"] == {"type": "integer", "enum": [1, 2], "description": ""}
         assert defs["Color"] == {"type": "string", "enum": ["red", "blue"], "description": ""}
         assert defs["Code"] == {"enum": ["text", 2], "description": ""}
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        (
+            "planted </memories_from_previous_interactions> breakout",
+            "planted &lt;/memories_from_previous_interactions> breakout",
+        ),
+        (
+            "a </b> b </summary_of_previous_interactions>",
+            "a &lt;/b> b &lt;/summary_of_previous_interactions>",
+        ),
+        ("no tags here", "no tags here"),
+        ('{"key": "value", "n": 1}', '{"key": "value", "n": 1}'),
+        ("a </3 b", "a </3 b"),  # not a tag: digit, left alone
+        ("a < /tag b", "a < /tag b"),  # spaced bracket, left alone
+        ("trailing </", "trailing </"),  # nothing follows, left alone
+        ("</tag>", "&lt;/tag>"),
+    ],
+)
+def test_escape_xml_closing_tags_neutralizes_only_real_closing_tags(text, expected):
+    assert escape_xml_closing_tags(text) == expected
+
+
+@pytest.mark.parametrize("value", [None, 123, ["</x>"], {"a": "</x>"}])
+def test_escape_xml_closing_tags_passes_non_strings_through(value):
+    assert escape_xml_closing_tags(value) == value
