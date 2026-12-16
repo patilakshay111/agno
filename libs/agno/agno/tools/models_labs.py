@@ -138,8 +138,8 @@ class ModelsLabTools(Toolkit):
 
         return artifacts
 
-    def _wait_for_media(self, media_id: str, eta: int) -> bool:
-        """Wait for media generation to complete."""
+    def _wait_for_media(self, request_id: str, eta: int) -> bool:
+        """Wait for media generation to complete by polling the provider request ID."""
         time_to_wait = min(eta + self.add_to_eta, self.max_wait_time)
         log_info(f"Waiting for {time_to_wait} seconds for {self.file_type.value} to be ready")
 
@@ -150,7 +150,7 @@ class ModelsLabTools(Toolkit):
                 break
             try:
                 fetch_response = requests.post(
-                    f"{self.fetch_url}/{media_id}",
+                    f"{self.fetch_url}/{request_id}",
                     json={"key": self.api_key},
                     headers={"Content-Type": "application/json"},
                     timeout=min(self.timeout, remaining),
@@ -194,6 +194,10 @@ class ModelsLabTools(Toolkit):
 
             eta = result.get("eta")
             media_id = str(uuid4())
+            # The provider assigns its own request ID (result["id"]); polling must
+            # use that ID, not the local artifact UUID, to hit the real status endpoint.
+            request_id = result.get("id")
+            request_id_str = str(request_id) if request_id is not None else None
 
             # Collect all media artifacts
             all_images = []
@@ -212,7 +216,9 @@ class ModelsLabTools(Toolkit):
                 all_audios.extend(artifacts["audios"])
 
                 if self.wait_for_completion and isinstance(eta, int):
-                    if self._wait_for_media(media_id, eta):
+                    if request_id_str is None:
+                        log_warning("ModelsLab response has no request ID; skipping status polling")
+                    elif self._wait_for_media(request_id_str, eta):
                         log_info("Media generation completed successfully")
                     else:
                         logger.warning("Media generation timed out")
